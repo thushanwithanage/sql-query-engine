@@ -1,0 +1,268 @@
+from lineage import extract_columns_with_tables
+
+def simplify_output(results):
+    return [{"column": r["column"], "table": r["table"]} for r in results]
+
+def test_single_table():
+    sql = "SELECT a, b FROM table1"
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_select_all_single_table():
+    sql = "SELECT * FROM table1"
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_select_all_single_table_alias_handling():
+    sql = "SELECT t1.* FROM table1 t1"
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_alias_handling():
+    sql = "SELECT t.a, t.b FROM table1 t"
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_subquery_handling():
+    sql = "SELECT sub.a, sub.b FROM (SELECT a, b FROM table1) sub"
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 2
+    assert {"column": "b", "table": "table1"} in results
+    assert results.count({"column": "b", "table": "table1"}) == 2
+    assert len(results) == 4
+
+def test_two_nested_subquery_handling():
+    sql = """
+    SELECT a 
+    FROM (
+        SELECT a, b 
+        FROM (
+            SELECT a, b, c FROM table1
+        ) t1
+    ) t2
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 3
+    assert {"column": "b", "table": "table1"} in results
+    assert results.count({"column": "b", "table": "table1"}) == 2
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 6
+
+def test_three_nested_subquery_handling():
+    sql = """
+    SELECT a
+    FROM (
+        SELECT a, b
+        FROM (
+            SELECT a, b, c
+            FROM (
+                SELECT a, b, c, d FROM table1
+            ) t1
+        ) t2
+    ) t3;
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 4
+    assert {"column": "b", "table": "table1"} in results
+    assert results.count({"column": "b", "table": "table1"}) == 3
+    assert {"column": "c", "table": "table1"} in results
+    assert results.count({"column": "c", "table": "table1"}) == 2
+    assert {"column": "d", "table": "table1"} in results
+    assert len(results) == 10
+
+def test_multiple_tables_join():
+    sql = """
+    SELECT t1.a, t2.b 
+    FROM table1 t1
+    JOIN table2 t2 ON t1.rowid = t2.rid
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "rowid", "table": "table1"} in results
+    assert {"column": "rid", "table": "table2"} in results
+    assert len(results) == 4
+
+def test_missing_alias():
+    sql = """
+    SELECT a
+    FROM (SELECT a FROM table1)
+    """
+    
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 2
+    assert len(results) == 2      
+
+def test_join_with_subquery():
+    sql = """
+    SELECT t1.a, t2.b 
+    FROM (
+        SELECT rowid, a FROM table1
+    ) t1
+    JOIN table2 t2 ON t1.rowid = t2.rid
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 2
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "rowid", "table": "table1"} in results
+    assert results.count({"column": "rowid", "table": "table1"}) == 2
+    assert {"column": "rid", "table": "table2"} in results
+    assert len(results) == 6
+
+def test_column_ambiguity_handling():
+    sql = """
+    SELECT id
+    FROM table1 t1
+    JOIN table2 t2 ON t1.id = t2.id
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "id", "table": "table1"} in results
+    assert {"column": "id", "table": "table2"} in results
+    assert {'column': 'id', 'table': 'unknown'} in results
+    assert len(results) == 3
+
+def test_nested_subquery_with_join():
+    sql = """
+    SELECT x.b, y.d 
+    FROM (
+        SELECT a, b FROM table1
+    ) x
+    JOIN (
+        SELECT c, d FROM table2
+    ) y ON x.a = y.c
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 2
+    assert {"column": "b", "table": "table1"} in results
+    assert results.count({"column": "b", "table": "table1"}) == 2
+    assert {"column": "c", "table": "table2"} in results
+    assert results.count({"column": "c", "table": "table2"}) == 2
+    assert {"column": "d", "table": "table2"} in results
+    assert results.count({"column": "d", "table": "table2"}) == 2
+    assert len(results) == 8
+
+def test_cte_handling():
+    sql = """
+    WITH cte1 AS (
+        SELECT a, b FROM table1
+    )
+    SELECT a FROM cte1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 2
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 3
+
+def test_two_nested_cte_handling():
+    sql = """
+    WITH cte1 AS (
+        SELECT a, b, c FROM table1
+    ),
+    cte2 AS (
+        SELECT a, b FROM cte1
+    )
+    SELECT a FROM cte2
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 3
+    assert {"column": "b", "table": "table1"} in results
+    assert results.count({"column": "b", "table": "table1"}) == 2
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 6
+
+def test_three_nested_cte_handling():
+    sql = """
+    WITH cte1 AS (
+        SELECT a, b, c, d FROM table1
+    ),
+    cte2 AS (
+        SELECT a, b, c FROM cte1
+    ),
+    cte3 AS (
+        SELECT a, b FROM cte2
+    )
+    SELECT a FROM cte3;
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 4
+    assert {"column": "b", "table": "table1"} in results
+    assert results.count({"column": "b", "table": "table1"}) == 3
+    assert {"column": "c", "table": "table1"} in results
+    assert results.count({"column": "c", "table": "table1"}) == 2
+    assert {"column": "d", "table": "table1"} in results
+    assert len(results) == 10
+
+def test_correlated_subquery():
+    sql = """
+    SELECT a
+    FROM table1 t1
+    WHERE EXISTS (
+        SELECT 1 FROM table2 t2 WHERE t2.id = t1.id
+    )
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "id", "table": "table1"} in results
+    assert {"column": "id", "table": "table2"} in results
