@@ -40,7 +40,6 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
             
             #print(f"Scope : {scope} - Alias map: {alias_map}")
             
-            
             from_source = None
             
             # Retrieve the FROM source in the scope
@@ -65,31 +64,48 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
             # Retrieve the SELECT * expressions
             select_exprs = scope.expression.expressions if hasattr(scope.expression, "expressions") else []
 
+            #print("Select expressions:", select_exprs)
+
             for expr in select_exprs:
                 # select * case
                 if isinstance(expr, sqlglot.exp.Star):
-                    #print("Processing SELECT * (no alias)")
+                    print("Processing SELECT * (no alias)")
+                    print("Alias map for SELECT *:", alias_map)
 
-                    for alias, table_name in alias_map.items():
+                    for table_name in alias_map.values():
                         is_tbl = is_table.get(table_name, False)
 
-                        key = ("*", table_name, is_tbl)
-                        if key not in columns_set:
-                            columns_set.add(key)
-                            results.append({
-                                "column": "*",
-                                "table": table_name,
-                                "is_table": is_tbl
-                            })
+                        if is_tbl:
+                            key = ("*", table_name, is_tbl)
+                            if key not in columns_set:
+                                columns_set.add(key)
+                                results.append({
+                                    "column": "*",
+                                    "table": table_name,
+                                    "is_table": is_tbl
+                                })
+                        else:
+                            print("Not a table:", table_name)
+                            expr = sub_scopes[table_name].expression
+                            tables = [t.name for t in expr.find_all(sqlglot.exp.Table)]
+                            print(f"Tables found in sub-scope '{table_name}': {tables}")
+                            for table in tables:
+                                key = ("*", table, True)
+                                if key not in columns_set:
+                                    columns_set.add(key)
+                                    results.append({
+                                        "column": "*",
+                                        "table": table,
+                                        "is_table": True
+                                    })
 
                 # Column wrapping case
                 elif isinstance(expr, sqlglot.exp.Column) and isinstance(expr.this, sqlglot.exp.Star):
-                    #print("Processing SELECT alias.*")
+                    print("Processing SELECT alias.*")
 
                     table_alias = expr.table
 
                     if table_alias and table_alias in alias_map:
-                        #print("Alias found:", table_alias, "->", alias_map[table_alias])
                         table_name = alias_map[table_alias]
                         is_tbl = True
                     elif table_alias:
@@ -187,19 +203,22 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
     non_table_values = []
     if len(non_tables) > 0:
         for value in non_tables:
-            #print(f"\nProcessing non-table value: {value}")
+            #print(f"Processing non-table value: {value}")
             if value not in sub_scopes:
+                #print("Value not found in sub scopes:", value)
                 continue
 
             # Retrieve the SQL
             sql = sub_scopes[value].expression.sql()
+            #print(f"Original SQL for non-table value '{value}':{sql}")
             
             # Replace CTE regferences with respective subqueries
             while any(table_name in sub_scopes for table in sqlglot.parse_one(sql).find_all(sqlglot.exp.Table) for table_name in [table.name]):
                 sql = replace_cte_with_subquery(sql, sub_scopes)
-                #print("Updated SQL after replacing CTEs:\n", sql)
+                #print("Updated SQL after replacing:", sql)
             
             non_table_values = extract_columns_with_tables(sql)
+            #print(f"Extracted columns for non-table value '{value}': {non_table_values}")
 
             for item in non_table_values:
                 item["non_table"] = value

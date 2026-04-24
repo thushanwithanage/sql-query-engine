@@ -13,24 +13,6 @@ def test_single_table():
     assert {"column": "b", "table": "table1"} in results
     assert len(results) == 2
 
-def test_select_all_single_table():
-    sql = "SELECT * FROM table1"
-
-    results = extract_columns_with_tables(sql)
-    results = simplify_output(results)
-
-    assert {"column": "*", "table": "table1"} in results
-    assert len(results) == 1
-
-def test_select_all_single_table_alias_handling():
-    sql = "SELECT t1.* FROM table1 t1"
-
-    results = extract_columns_with_tables(sql)
-    results = simplify_output(results)
-
-    assert {"column": "*", "table": "table1"} in results
-    assert len(results) == 1
-
 def test_alias_handling():
     sql = "SELECT t.a, t.b FROM table1 t"
 
@@ -40,6 +22,47 @@ def test_alias_handling():
     assert {"column": "a", "table": "table1"} in results
     assert {"column": "b", "table": "table1"} in results
     assert len(results) == 2
+
+def test_single_table_with_select_all():
+    sql = "SELECT * FROM table1"
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_single_table_with_select_all_alias_handling():
+    sql = "SELECT t1.* FROM table1 t1"
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_two_tables_with_select_all():
+    sql = "SELECT * FROM table1 t1 JOIN table2 t2 ON t1.id = t2.id"
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "table2"} in results
+    assert {"column": "id", "table": "table1"} in results
+    assert {"column": "id", "table": "table2"} in results
+    assert len(results) == 4
+
+def test_two_tables_with_select_all_on_single_table():
+    sql = "SELECT t1.* FROM table1 t1 JOIN table2 t2 ON t1.id = t2.id"
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "id", "table": "table1"} in results
+    assert {"column": "id", "table": "table2"} in results
+    assert len(results) == 3
 
 def test_subquery_handling():
     sql = "SELECT sub.a, sub.b FROM (SELECT a, b FROM table1) sub"
@@ -266,3 +289,46 @@ def test_correlated_subquery():
     assert {"column": "a", "table": "table1"} in results
     assert {"column": "id", "table": "table1"} in results
     assert {"column": "id", "table": "table2"} in results
+
+def test_subquery_with_select_all():
+    sql = """
+    SELECT *
+    FROM (
+        SELECT * FROM table1
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    #assert results.count({"column": "*", "table": "table1"}) == 2
+
+def test_subquery_with_select_all_and_alias():
+    sql = """
+    SELECT sub.*
+    FROM (
+        SELECT * FROM table1
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "sub"} not in results
+
+def test_subquery_outer_select_all_inner_explicit_columns():
+    sql = """
+    SELECT *
+    FROM (
+        SELECT a, b FROM table1
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "*", "table": "table1"} not in results
