@@ -332,3 +332,122 @@ def test_subquery_outer_select_all_inner_explicit_columns():
     assert {"column": "a", "table": "table1"} in results
     assert {"column": "b", "table": "table1"} in results
     assert {"column": "*", "table": "table1"} not in results
+    assert len(results) == 2
+
+def test_subquery_outer_select_all_inner_explicit_columns_alias_handling():
+    sql = """
+    SELECT sub.*
+    FROM (
+        SELECT a, b FROM table1
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "*", "table": "table1"} not in results
+    assert {"column": "*", "table": "sub"} not in results
+    assert len(results) == 2
+
+def test_subquery_with_join_inner_and_outer_select_all():
+    sql = """
+    SELECT *
+    FROM (
+        SELECT *
+        FROM table1 t1
+        JOIN table2 t2 ON t1.id = t2.id
+    ) sub
+    """
+    
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)      
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "table2"} in results
+    assert {"column": "id", "table": "table1"} in results   
+    assert {"column": "id", "table": "table2"} in results
+    assert {"column": "*", "table": "sub"} not in results
+    assert len(results) == 4
+
+def test_subquery_with_join_inner_and_outer_select_all_alias_handling():
+    sql = """
+    SELECT sub.*
+    FROM (
+        SELECT *
+        FROM table1 t1
+        JOIN table2 t2 ON t1.id = t2.id
+    ) sub
+    """
+    
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)      
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "table2"} in results
+    assert {"column": "id", "table": "table1"} in results   
+    assert {"column": "id", "table": "table2"} in results
+    assert {"column": "*", "table": "sub"} not in results
+    assert len(results) == 4
+
+def test_subquery_select_all_with_mixed_inner_columns():
+    sql = """
+    SELECT *
+    FROM (
+        SELECT t1.*, t2.value
+        FROM table1 t1
+        JOIN table2 t2 ON t1.id = t2.id
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)  
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "value", "table": "table2"} in results
+    assert {"column": "id", "table": "table1"} in results   
+    assert {"column": "id", "table": "table2"} in results
+    assert {"column": "*", "table": "table2"} not in results
+    assert {"column": "*", "table": "sub"} not in results
+    assert len(results) == 4
+
+def test_subquery_select_all_with_mixed_inner_columns_alias_handling():
+    sql = """
+    SELECT sub.*
+    FROM (
+        SELECT t1.*, t2.value
+        FROM table1 t1
+        JOIN table2 t2 ON t1.id = t2.id
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)  
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "value", "table": "table2"} in results
+    assert {"column": "id", "table": "table1"} in results   
+    assert {"column": "id", "table": "table2"} in results
+    assert {"column": "*", "table": "table2"} not in results
+    assert {"column": "*", "table": "sub"} not in results
+    assert len(results) == 4
+
+def test_exists_subquery_select_all_with_correlation():
+    sql = """
+    SELECT *
+    FROM table1 t1
+    WHERE EXISTS (
+        SELECT *
+        FROM table2 t2
+        WHERE t2.id = t1.id
+    )
+    """
+
+    results = extract_columns_with_tables(sql)  
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "table2"} in results
+    assert {"column": "id", "table": "table1"} in results
+    assert {"column": "id", "table": "table2"} in results 

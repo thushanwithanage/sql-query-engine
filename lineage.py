@@ -23,7 +23,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
         sub_scopes = {}
 
         for scope in root.traverse():
-            print("Scope", scope)
+            #print("Scope", scope)
             alias_map = {}
             is_table = {}
             
@@ -66,7 +66,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
             #print("Select expressions:", select_exprs)
 
             for expr in select_exprs:
-                # select * case
+                # Select * case
                 if isinstance(expr, sqlglot.exp.Star):
                     print("Processing SELECT * (no alias)")
                     print("Alias map for SELECT *:", alias_map)
@@ -81,7 +81,8 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                                 results.append({
                                     "column": "*",
                                     "table": table_name,
-                                    "is_table": is_tbl
+                                    "is_table": is_tbl,
+                                    "is_output": True
                                 })
                         else:
                             print("Not a table:", table_name)
@@ -108,27 +109,37 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     print("Is table map", is_table)
 
                     if table_alias and table_alias in alias_map:
-                        print("Here")
+                        print("Table alias found")
                         table_name = alias_map[table_alias]
-                        print("Table name type is ", type(table_name))
                         #if isinstance(table_name, sqlglot.exp.Table):
                         if is_table.get(table_name, False):
                             print("Table name is a Table expression:", table_name)
                             is_tbl = True
                             print("Identified table:", table_name, "for alias:", table_alias)
+                            key = ("*", table_name, is_tbl)
+                            if key not in columns_set:
+                                columns_set.add(key)
+                                results.append({
+                                    "column": "*",
+                                    "table": table_name,
+                                    "is_table": is_tbl,
+                                    "is_output": True
+                                })
                         else:
                             print("Alias does not correspond to a table:", table_alias)
                             #print("Scope", scope.derived_tables[0].this.from_.this.this.this)
                             derived_query = scope.derived_tables[0].this
+                            print("Derived query : ", derived_query)
                             for table in derived_query.find_all(Table):
-                                table_name = table.name # Only consider the first table for testing purposes
-                                is_tbl = True
+                                #table_name = table.name # Only considered the first table for testing purposes
+                                print("Table found in derived query:", table_name)
+                                #is_tbl = True
 
 
 
                         #print("Table alias", table_alias, "Table name", table_name, "Is table", is_tbl)
                     elif table_alias:
-                        print("No here")
+                        print("Table alias not found")
                         parent = scope.parent
                         found = False
 
@@ -152,14 +163,15 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     #print("Table alias", table_alias, "Table name", table_name, "Is table", is_tbl)
 
 
-                    key = ("*", table_name, is_tbl)
-                    if key not in columns_set:
-                        columns_set.add(key)
-                        results.append({
-                            "column": "*",
-                            "table": table_name,
-                            "is_table": is_tbl
-                        })
+                        key = ("*", table_name, is_tbl)
+                        if key not in columns_set:
+                            columns_set.add(key)
+                            results.append({
+                                "column": "*",
+                                "table": table_name,
+                                "is_table": is_tbl,
+                                "is_output": True
+                            })
             
             for col in scope.columns: 
                 #print(f"Processing column: {col} in scope {scope}")
@@ -175,10 +187,8 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 if table_alias and table_alias in alias_map:
                     table_name = alias_map[table_alias]
                 elif table_alias:
-                    #table_name = table_alias
                     parent = scope.parent
                     found = False
-                    print("Parent", parent)
                     
                     while parent:
                         if table_alias in parent.sources:
@@ -186,6 +196,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                             if isinstance(source, sqlglot.exp.Table):
                                 table_name = source.name
                                 found = True
+                                print("Found table alias in parent scope:", table_alias, "Table name:", table_name)
                                 break
                         parent = parent.parent
                     #print("Parent table_name", table_name)
@@ -205,8 +216,8 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     results.append({
                         "column": col_name,
                         "table": table_name,
-                        "is_table": table_status
-                    })
+                        "is_table": table_status,
+                        "is_output": True                    })
 
     except Exception as e:
         print(f"Exception: {e}")
