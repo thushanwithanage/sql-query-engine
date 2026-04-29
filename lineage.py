@@ -42,7 +42,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
             from_source = None
             
             # Retrieve the FROM source in the scope
-            if isinstance(scope.expression, sqlglot.exp.Select):
+            if isinstance(scope.expression, sqlglot.exp.Select) and len(scope.tables) == 1: #Added new condition
                 from_clause = scope.expression.args.get("from_")
                 if from_clause:
                     from_expr = from_clause.this if hasattr(from_clause, 'this') else from_clause
@@ -188,14 +188,8 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
 
                 # Retrieve the table of the column
                 if table_alias and table_alias in alias_map:
-                    table_name = alias_map[table_alias] #Commented from original code
+                    table_name = alias_map[table_alias]
                     print("Table alias found in alias map:", table_alias, "Table name:", table_name)
-                    #table = alias_map[table_alias]
-                    #if is_table.get(table, False):
-                     #   table_name = table
-                    #else:
-                     #   table_name = "Thushan"
-                      #  print("Alias does not correspond to a table:", table_alias)
                 elif table_alias:
                     print("Table alias not found in alias map")
                     parent = scope.parent
@@ -214,9 +208,12 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
 
                     if not found:
                         table_name = table_alias
-                else:
+                elif len(alias_map) == 1:
                     print("Setting default table for column without alias")
                     table_name = default_table
+                else:
+                    print("Setting unknown table for sql with multiple sources and no alias")
+                    table_name = "unknown"
 
                 table_status = is_table.get(table_name, False)
 
@@ -292,7 +289,6 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     item["table"] = lookup[key_wildcard]
                     item["is_table"] = True
 
-    #print("Sub scopes:", sub_scopes)
     return table_results + non_table_results
 
 def replace_cte_with_subquery(sql: str, sub_scopes: dict) -> str:

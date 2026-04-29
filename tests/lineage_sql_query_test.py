@@ -553,3 +553,64 @@ def test_multi_level_subquery_select_all_propagation_with_alias():
     assert {"column": "*", "table": "inner_sub"} not in results
     assert {"column": "*", "table": "outer_sub"} not in results
     assert len(results) == 1    
+
+def test_nested_subquery_alias_select_all_propagation_with_explicit_base_columns():
+    sql = """
+    SELECT *
+    FROM (
+        SELECT *
+        FROM (
+            SELECT a, b
+            FROM table1
+        ) inner_sub
+    ) outer_sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "*", "table": "table1"} not in results
+    assert {"column": "*", "table": "inner_sub"} not in results
+    assert {"column": "*", "table": "outer_sub"} not in results
+    assert len(results) == 2
+
+def test_nested_subquery_select_all_outer_with_inner_explicit_columns():
+    sql = """
+    SELECT *
+    FROM (
+        SELECT a, b
+        FROM (
+            SELECT *
+            FROM table1
+        ) inner_sub
+    ) outer_sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "inner_sub"} not in results
+    assert {"column": "*", "table": "outer_sub"} not in results
+    assert len(results) == 3
+
+def test_exists_subquery_select_all_with_alias_shadowing():
+    sql = """
+    SELECT *
+    FROM table1 t1
+    WHERE EXISTS (
+        SELECT *
+        FROM table2 t1
+    )
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)          
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "table2"} in results
+    assert len(results) == 2

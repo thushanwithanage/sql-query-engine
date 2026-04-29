@@ -1,15 +1,14 @@
 from lineage import extract_columns_with_tables
 
 sql = """
-SELECT outer_sub.*
-FROM (
-    SELECT inner_sub.*
-    FROM (
-        SELECT *
-        FROM table1
-    ) inner_sub
-) outer_sub
-"""
+    WITH cte1 AS (
+        SELECT a, b, c FROM table1
+    ),
+    cte2 AS (
+        SELECT a, b FROM cte1
+    )
+    SELECT a FROM cte2
+    """
 
 results = extract_columns_with_tables(sql)
 
