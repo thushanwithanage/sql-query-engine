@@ -454,7 +454,7 @@ def test_exists_subquery_select_all_with_correlation():
 
 def test_subquery_inner_select_all_outer_explicit_columns():
     sql = """
-    SELECT sub.a, sub.b
+    SELECT a, b
     FROM (
         SELECT *
         FROM table1
@@ -469,3 +469,87 @@ def test_subquery_inner_select_all_outer_explicit_columns():
     assert {"column": "*", "table": "table1"} in results
     assert {"column": "*", "table": "sub"} not in results
     assert len(results) == 3    
+
+def test_subquery_inner_select_all_outer_explicit_columns_alias_handling():
+    sql = """
+    SELECT sub.a, sub.b
+    FROM (
+        SELECT *
+        FROM table1
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "sub"} not in results
+    assert len(results) == 3  
+
+def test_select_all_with_explicit_column_same_scope():
+    sql = """
+    SELECT *, a
+    FROM table1 t1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "a", "table": "table1"} in results
+    assert len(results) == 2    
+
+def test_select_all_with_explicit_column_same_table_alias():
+    sql = """
+    SELECT t1.*, t1.a
+    FROM table1 t1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "a", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_multi_level_subquery_select_all_propagation():
+    sql = """
+    SELECT *
+    FROM (
+        SELECT *
+        FROM (
+            SELECT *
+            FROM table1
+        ) inner_sub
+    ) outer_sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "inner_sub"} not in results
+    assert {"column": "*", "table": "outer_sub"} not in results
+    assert len(results) == 1    
+
+def test_multi_level_subquery_select_all_propagation_with_alias():
+    sql = """
+    SELECT outer_sub.*
+    FROM (
+        SELECT inner_sub.*
+        FROM (
+            SELECT *
+            FROM table1
+        ) inner_sub
+    ) outer_sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "inner_sub"} not in results
+    assert {"column": "*", "table": "outer_sub"} not in results
+    assert len(results) == 1    
