@@ -23,7 +23,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
         sub_scopes = {}
 
         for scope in root.traverse():
-            #print("Scope", scope)
+            print("Scope", scope)
             alias_map = {}
             is_table = {}
             
@@ -81,9 +81,9 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                                 results.append({
                                     "column": "*",
                                     "table": table_name,
-                                    "is_table": is_tbl,
-                                    "is_output": True
+                                    "is_table": is_tbl
                                 })
+                                #print(results)
                         else:
                             print("Not a table:", table_name)
                             expr = sub_scopes[table_name].expression
@@ -122,9 +122,9 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                                 results.append({
                                     "column": "*",
                                     "table": table_name,
-                                    "is_table": is_tbl,
-                                    "is_output": True
+                                    "is_table": is_tbl
                                 })
+                                #print(results)
                         else:
                             print("Alias does not correspond to a table:", table_alias)
                             #print("Scope", scope.derived_tables[0].this.from_.this.this.this)
@@ -169,24 +169,35 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                             results.append({
                                 "column": "*",
                                 "table": table_name,
-                                "is_table": is_tbl,
-                                "is_output": True
+                                "is_table": is_tbl
                             })
+                            #print(results)
             
             for col in scope.columns: 
+                #table_name = None #Added for testing
                 #print(f"Processing column: {col} in scope {scope}")
+                print(f"Existing table name status {alias_map} {is_table}")
+
                 col_name = getattr(col, "name", None)
                 table_alias = getattr(col, "table", None)  
 
-                #print(f"Processing column: {col} with table alias: {table_alias} in scope {scope}")
+                print(f"Processing column: {col} with table alias: {table_alias} with alias map {alias_map}")
 
                 if not col_name:
                     continue
 
                 # Retrieve the table of the column
                 if table_alias and table_alias in alias_map:
-                    table_name = alias_map[table_alias]
+                    table_name = alias_map[table_alias] #Commented from original code
+                    print("Table alias found in alias map:", table_alias, "Table name:", table_name)
+                    #table = alias_map[table_alias]
+                    #if is_table.get(table, False):
+                     #   table_name = table
+                    #else:
+                     #   table_name = "Thushan"
+                      #  print("Alias does not correspond to a table:", table_alias)
                 elif table_alias:
+                    print("Table alias not found in alias map")
                     parent = scope.parent
                     found = False
                     
@@ -204,6 +215,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     if not found:
                         table_name = table_alias
                 else:
+                    print("Setting default table for column without alias")
                     table_name = default_table
 
                 table_status = is_table.get(table_name, False)
@@ -216,8 +228,9 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     results.append({
                         "column": col_name,
                         "table": table_name,
-                        "is_table": table_status,
-                        "is_output": True                    })
+                        "is_table": table_status
+                    })
+                    print(results)
 
     except Exception as e:
         print(f"Exception: {e}")
@@ -231,13 +244,13 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
     table_results = [col for col in results if col["is_table"] == True]
     non_table_results = [col for col in results if col["is_table"] == False]
 
-    #print(f"Table results: {table_results}")
-    #print(f"Non-table results: {non_table_results}")
+    print(f"Table results: {table_results}")
+    print(f"Non-table results: {non_table_results}")
 
     non_table_values = []
     if len(non_tables) > 0:
         for value in non_tables:
-            #print(f"Processing non-table value: {value}")
+            print(f"Processing non-table value: {value}")
             if value not in sub_scopes:
                 #print("Value not found in sub scopes:", value)
                 continue
@@ -252,10 +265,12 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 #print("Updated SQL after replacing:", sql)
             
             non_table_values = extract_columns_with_tables(sql)
-            #print(f"Extracted columns for non-table value '{value}': {non_table_values}")
+            print(f"Extracted columns for non-table value '{value}': {non_table_values}")
 
             for item in non_table_values:
                 item["non_table"] = value
+
+            print("Non-table values:", non_table_values)
 
             # Create lookup
             lookup = {
@@ -263,11 +278,18 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 for item in non_table_values
             }
 
+            print("Lookup for non-table values:", lookup)
+
             # Update table info
             for item in non_table_results:
-                key = (item["table"], item["column"])
-                if key in lookup:
-                    item["table"] = lookup[key]
+                key_exact = (item["table"], item["column"])
+                key_wildcard = (item["table"], "*")
+
+                if key_exact in lookup:
+                    item["table"] = lookup[key_exact]
+                    item["is_table"] = True
+                elif key_wildcard in lookup:
+                    item["table"] = lookup[key_wildcard]
                     item["is_table"] = True
 
     #print("Sub scopes:", sub_scopes)

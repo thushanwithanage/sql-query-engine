@@ -451,3 +451,21 @@ def test_exists_subquery_select_all_with_correlation():
     assert {"column": "*", "table": "table2"} in results
     assert {"column": "id", "table": "table1"} in results
     assert {"column": "id", "table": "table2"} in results 
+
+def test_subquery_inner_select_all_outer_explicit_columns():
+    sql = """
+    SELECT sub.a, sub.b
+    FROM (
+        SELECT *
+        FROM table1
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "sub"} not in results
+    assert len(results) == 3    
