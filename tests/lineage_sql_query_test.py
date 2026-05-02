@@ -614,3 +614,296 @@ def test_exists_subquery_select_all_with_alias_shadowing():
     assert {"column": "*", "table": "table1"} in results
     assert {"column": "*", "table": "table2"} in results
     assert len(results) == 2
+
+def test_basic_aggregation():
+    sql = """
+    SELECT COUNT(*), SUM(a)
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_basic_group_by():
+    sql = """
+    SELECT a, COUNT(*)
+    FROM table1
+    GROUP BY a
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_group_by_multiple_columns():
+    sql = """
+    SELECT a, b, COUNT(*)
+    FROM table1
+    GROUP BY c
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 3
+
+def test_group_by_with_having():
+    sql = """
+    SELECT a, COUNT(*)
+    FROM table1
+    GROUP BY b
+    HAVING COUNT(*) > 1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_expression_addition():
+    sql = """
+    SELECT a + b AS total
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_expression_multiple_columns():
+    sql = """
+    SELECT a + b, c * d
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert {"column": "d", "table": "table1"} in results
+    assert len(results) == 4
+
+def test_case_statement():
+    sql = """
+    SELECT CASE WHEN a > 10 THEN b ELSE c END
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 3
+
+def test_nested_functions():
+    sql = """
+    SELECT COALESCE(a, b), UPPER(c)
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 3
+
+def test_window_function_row_number():
+    sql = """
+    SELECT a, ROW_NUMBER() OVER (PARTITION BY b ORDER BY c)
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 3
+
+def test_window_function_with_partition_only():
+    sql = """
+    SELECT a, SUM(b) OVER (PARTITION BY c)
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 3
+
+def test_window_function_multiple():
+    sql = """
+    SELECT 
+        a,
+        ROW_NUMBER() OVER (PARTITION BY b),
+        RANK() OVER (ORDER BY c)
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 3
+
+def test_basic_union():
+    sql = """
+    SELECT a FROM table1
+    UNION
+    SELECT a FROM table2
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "a", "table": "table2"} in results
+    assert len(results) == 2
+
+def test_union_all():
+    sql = """
+    SELECT a FROM table1
+    UNION ALL
+    SELECT a FROM table2
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "a", "table": "table2"} in results
+    assert len(results) == 2
+
+def test_union_with_different_columns():
+    sql = """
+    SELECT a, b FROM table1
+    UNION
+    SELECT c, d FROM table2
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table2"} in results
+    assert {"column": "d", "table": "table2"} in results
+    assert len(results) == 4
+
+def test_union_with_subqueries():
+    sql = """
+    SELECT a FROM (
+        SELECT a FROM table1
+    ) t1
+    UNION
+    SELECT b FROM (
+        SELECT b FROM table2
+    ) t2
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 2
+    assert {"column": "b", "table": "table2"} in results
+    assert results.count({"column": "b", "table": "table2"}) == 2
+    assert len(results) == 4
+
+def test_left_join():
+    sql = """
+    SELECT t1.a, t2.b
+    FROM table1 t1
+    LEFT JOIN table2 t2 ON t1.rid = t2.rowid
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert len(results) == 4
+
+def test_right_join():
+    sql = """
+    SELECT t1.a, t2.b
+    FROM table1 t1
+    RIGHT JOIN table2 t2 ON t1.rid = t2.rowid
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert len(results) == 4
+
+def test_full_outer_join():
+    sql = """
+    SELECT t1.a, t2.b
+    FROM table1 t1
+    FULL OUTER JOIN table2 t2 ON t1.rid = t2.rowid
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert len(results) == 4
+
+def test_cross_join():
+    sql = """
+    SELECT a
+    FROM schema1.table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "table2"} in results
+    assert len(results) == 2
+
+def test_schema_qualified_table():
+    sql = """
+    SELECT a
+    FROM schema1.table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "schema1.table1"} in results
+    assert len(results) == 1
