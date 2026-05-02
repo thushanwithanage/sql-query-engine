@@ -42,7 +42,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
             from_source = None
             
             # Retrieve the FROM source in the scope
-            if isinstance(scope.expression, sqlglot.exp.Select) and len(scope.tables) == 1: #Added new condition
+            if isinstance(scope.expression, sqlglot.exp.Select) and len(scope.tables) == 1:
                 from_clause = scope.expression.args.get("from_")
                 if from_clause:
                     from_expr = from_clause.this if hasattr(from_clause, 'this') else from_clause
@@ -54,9 +54,11 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     elif hasattr(from_expr, 'name'):
                         from_source = from_expr.name
             
-            default_table = from_source or (list(alias_map.values())[0] if len(alias_map) == 1 else "unknown")
+            #print("From source for scope", scope, "is", from_source)
+            
+            #default_table = from_source or (list(alias_map.values())[0] if len(alias_map) == 1 else "unknown")
 
-            #default_table = list(alias_map.values())[0] if len(alias_map) == 1 else "unknown"
+            default_table = list(alias_map.values())[0] if len(alias_map) == 1 else "unknown"
             
             #print(f"Default table for scope {scope}: {default_table}")
 
@@ -174,9 +176,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                             #print(results)
             
             for col in scope.columns: 
-                #table_name = None #Added for testing
                 #print(f"Processing column: {col} in scope {scope}")
-                print(f"Existing table name status {alias_map} {is_table}")
 
                 col_name = getattr(col, "name", None)
                 table_alias = getattr(col, "table", None)  
@@ -212,8 +212,8 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     print("Setting default table for column without alias")
                     table_name = default_table
                 else:
-                    print("Setting unknown table for sql with multiple sources and no alias")
-                    table_name = "unknown"
+                    print("Setting table name for sql with multiple sources and no alias")
+                    table_name = from_source or "unknown"
 
                 table_status = is_table.get(table_name, False)
 
