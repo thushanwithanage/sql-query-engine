@@ -885,8 +885,9 @@ def test_full_outer_join():
 
 def test_cross_join():
     sql = """
-    SELECT a
-    FROM schema1.table1
+    SELECT *
+    FROM table1
+    CROSS JOIN table2
     """
 
     results = extract_columns_with_tables(sql)
@@ -906,4 +907,17 @@ def test_schema_qualified_table():
     results = simplify_output(results)
 
     assert {"column": "a", "table": "schema1.table1"} in results
+    assert len(results) == 1
+
+def test_schema_with_alias():
+    sql = """
+    SELECT t.a
+    FROM schema1.table1 t
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "schema1.table1"} in results
+    assert {"column": "a", "table": "schema1.t"} not in results
     assert len(results) == 1

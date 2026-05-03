@@ -30,9 +30,22 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
             for name, source in scope.sources.items():
                 #print(f"Processing source: {name} with source expression: {source} in scope {scope}")
                 if isinstance(source, sqlglot.exp.Table):
-                    alias_map[name] = source.name
-                    is_table[source.name] = True
+                    #print(f"Table name is , {source.db}")
+                    #alias_map[name] = source.name
+                    #is_table[source.name] = True
                     #print(f"Identified table: {source.name} with alias: {name} in scope {scope}")
+                    table_name = source.name if source.name else None
+                    schema_name = source.db if source.db else None
+
+                    print("Processing table source:", source, "Table name:", table_name, "Schema name:", schema_name)
+
+                    # Merge into full name
+                    full_name = ".".join(
+                        part for part in [schema_name, table_name] if part
+                    )
+
+                    alias_map[name] = full_name
+                    is_table[full_name] = True
                 elif isinstance(source, Scope):
                     alias_map[name] = f"{name}"
                     is_table[name] = False
