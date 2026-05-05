@@ -224,9 +224,11 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 elif len(alias_map) == 1:
                     print("Setting default table for column without alias")
                     table_name = default_table
-                else:
+                elif len(alias_map) > 1: # Changed for testing
                     print("Setting table name for sql with multiple sources and no alias")
                     table_name = from_source or "unknown"
+                else:
+                    break
 
                 table_status = is_table.get(table_name, False)
 

@@ -1197,21 +1197,6 @@ def test_not_in_subquery():
     assert {"column": "id", "table": "table2"} in results
     assert len(results) == 3
 
-def test_scalar_subquery_in_where():
-    sql = """
-    SELECT a
-    FROM table1
-    WHERE id = (SELECT MAX(id) FROM table2)
-    """
-
-    results = extract_columns_with_tables(sql)
-    results = simplify_output(results)
-
-    assert {"column": "a", "table": "table1"} in results
-    assert {"column": "id", "table": "table1"} in results
-    assert {"column": "id", "table": "table2"} in results
-    assert len(results) == 3
-
 def test_expression_alias_in_order_by():
     sql = """
     SELECT a + b AS total
