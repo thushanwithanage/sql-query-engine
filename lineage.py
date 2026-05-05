@@ -191,10 +191,13 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
             for col in scope.columns: 
                 #print(f"Processing column: {col} in scope {scope}")
 
+                if col.find_ancestor(type(scope.expression)) != scope.expression:
+                    continue
+
                 col_name = getattr(col, "name", None)
                 table_alias = getattr(col, "table", None)  
 
-                print(f"Processing column: {col} with table alias: {table_alias} with alias map {alias_map}")
+                print(f"Processing column: {col} with table alias: {table_alias} with alias map {alias_map} (Total tables {len(scope.tables)})")
 
                 if not col_name:
                     continue
@@ -224,11 +227,11 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 elif len(alias_map) == 1:
                     print("Setting default table for column without alias")
                     table_name = default_table
-                elif len(alias_map) > 1: # Changed for testing
+                elif len(alias_map) > 1:
                     print("Setting table name for sql with multiple sources and no alias")
                     table_name = from_source or "unknown"
                 else:
-                    break
+                    continue
 
                 table_status = is_table.get(table_name, False)
 

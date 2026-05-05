@@ -1295,3 +1295,31 @@ def test_case_in_where():
     assert {"column": "d", "table": "table1"} in results
     assert len(results) == 4
 
+def test_multiple_scalar_subqueries():
+    sql = """
+    SELECT 
+        (SELECT MAX(a) FROM table1),
+        (SELECT MIN(b) FROM table2)
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert len(results) == 2
+
+def test_scalar_subquery_in_where():
+    sql = """
+    SELECT a
+    FROM table1
+    WHERE rid = (SELECT MAX(rowid) FROM table2)
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert len(results) == 3
