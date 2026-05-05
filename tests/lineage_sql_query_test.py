@@ -921,3 +921,392 @@ def test_schema_with_alias():
     assert {"column": "a", "table": "schema1.table1"} in results
     assert {"column": "a", "table": "schema1.t"} not in results
     assert len(results) == 1
+
+def test_insert_select():
+    sql = """
+    INSERT INTO table3
+    SELECT a, b FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_insert_with_join():
+    sql = """
+    INSERT INTO table2
+    SELECT t1.a, t2.b
+    FROM table1 t1
+    JOIN table2 t2 ON t1.rid = t2.rowid
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert len(results) == 4
+
+def test_create_table_as_select():
+    sql = """
+    CREATE TABLE table2 AS
+    SELECT a FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "a", "table": "table2"} not in results
+    assert len(results) == 1
+
+def test_comma_join_ambiguity():
+    sql = """
+    SELECT a
+    FROM table1 t1, table2 t2
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "unknown"} in results
+    assert len(results) == 1
+
+def test_function_multiple_arguments():
+    sql = """
+    SELECT CONCAT(a, b, c)
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 3
+
+def test_aggregate_with_expression():
+    sql = """
+    SELECT SUM(a + b)
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_select_all_with_explicit_column_join_ambiguity():
+    sql = """
+    SELECT *, id
+    FROM table1 t1
+    JOIN table2 t2 ON t1.rid = t2.rowid
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "table2"} in results
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert {"column": "id", "table": "unknown"} in results
+    assert len(results) == 5
+
+def test_complex_mixed_query():
+    sql = """
+    WITH cte AS (
+        SELECT t1.a, t2.b
+        FROM table1 t1
+        JOIN table2 t2 ON t1.rid = t2.rowid
+    )
+    SELECT *
+    FROM (
+        SELECT a, SUM(b) OVER (PARTITION BY a) AS total_b
+        FROM cte
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 2
+    assert {"column": "b", "table": "table2"} in results
+    assert results.count({"column": "b", "table": "table2"}) == 2
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert {"column": "*", "table": "sub"} not in results
+    assert {"column": "total_b", "table": "cte"} not in results
+    assert len(results) == 6
+
+def test_distinct_basic():
+    sql = """
+    SELECT DISTINCT a
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_distinct_multiple_columns():
+    sql = """
+    SELECT DISTINCT a, b
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_order_by_column_not_in_select():
+    sql = """
+    SELECT a
+    FROM table1
+    ORDER BY b
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_order_by_multiple_columns():
+    sql = """
+    SELECT a
+    FROM table1
+    ORDER BY b, c
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 3
+
+def test_order_by_with_expression():
+    sql = """
+    SELECT a
+    FROM table1
+    ORDER BY a + b
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_limit_clause():
+    sql = """
+    SELECT a
+    FROM table1
+    LIMIT 10
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_limit_offset_clause():
+    sql = """
+    SELECT a
+    FROM table1
+    LIMIT 10 OFFSET 5
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_scalar_subquery_in_select():
+    sql = """
+    SELECT (SELECT MAX(a) FROM table1)
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert len(results) == 1
+
+def test_scalar_subquery_with_outer_query():
+    sql = """
+    SELECT t1.a,
+           (SELECT MAX(b) FROM table2)
+    FROM table1 t1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert len(results) == 2
+
+def test_in_subquery():
+    sql = """
+    SELECT a
+    FROM table1
+    WHERE id IN (SELECT id FROM table2)
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "id", "table": "table1"} in results
+    assert {"column": "id", "table": "table2"} in results
+    assert len(results) == 3
+
+def test_not_in_subquery():
+    sql = """
+    SELECT a
+    FROM table1
+    WHERE id NOT IN (SELECT id FROM table2)
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "id", "table": "table1"} in results
+    assert {"column": "id", "table": "table2"} in results
+    assert len(results) == 3
+
+def test_scalar_subquery_in_where():
+    sql = """
+    SELECT a
+    FROM table1
+    WHERE id = (SELECT MAX(id) FROM table2)
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "id", "table": "table1"} in results
+    assert {"column": "id", "table": "table2"} in results
+    assert len(results) == 3
+
+def test_expression_alias_in_order_by():
+    sql = """
+    SELECT a + b AS total
+    FROM table1
+    ORDER BY total
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_expression_in_group_by():
+    sql = """
+    SELECT a + b AS total
+    FROM table1
+    GROUP BY a + b
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_union_same_table_different_schemas():
+    sql = """
+    SELECT a FROM schema1.table1
+    UNION
+    SELECT a FROM schema2.table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "schema1.table1"} in results
+    assert {"column": "a", "table": "schema2.table1"} in results
+    assert len(results) == 2
+
+def test_nested_correlated_subqueries():
+    sql = """
+    SELECT a
+    FROM table1 t1
+    WHERE EXISTS (
+        SELECT 1
+        FROM table2 t2
+        WHERE t2.rid IN (
+            SELECT t3.rowid
+            FROM table3 t3
+            WHERE t3.ref = t1.id
+        )
+    )
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "id", "table": "table1"} in results
+    assert {"column": "rid", "table": "table2"} in results
+    assert {"column": "rowid", "table": "table3"} in results
+    assert {"column": "ref", "table": "table3"} in results
+
+def test_join_on_expression():
+    sql = """
+    SELECT t1.a, t2.b
+    FROM table1 t1
+    JOIN table2 t2 ON t1.rid + 1 = t2.rowid
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert len(results) == 4
+
+def test_case_in_where():
+    sql = """
+    SELECT a
+    FROM table1
+    WHERE CASE WHEN b > 10 THEN c ELSE d END > 5
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert {"column": "d", "table": "table1"} in results
+    assert len(results) == 4
+
