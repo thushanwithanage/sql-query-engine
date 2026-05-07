@@ -1,13 +1,12 @@
 from lineage import extract_columns_with_tables
 
 sql = """
-    SELECT a 
+    SELECT sub.*
     FROM (
-        SELECT a, b 
-        FROM (
-            SELECT a, b, c FROM table1
-        ) t1
-    ) t2
+        SELECT a FROM table1
+        UNION
+        SELECT b FROM table2
+    ) sub
     """
 
 results = extract_columns_with_tables(sql)

@@ -1,5 +1,6 @@
 from typing import Union
 import sqlglot
+from sqlglot import exp
 from sqlglot.expressions import Table
 from sqlglot.optimizer.scope import build_scope, Scope
 
@@ -188,6 +189,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                             })
                             #print(results)
             
+            # for col in scope.expression.find_all(exp.Column):
             for col in scope.columns: 
                 #print(f"Processing column: {col} in scope {scope}")
 
@@ -246,6 +248,83 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                         "is_table": table_status
                     })
                     print(results)
+            
+            for col in scope.expression.find_all(exp.Column): 
+                #print(f"Processing column: {col} in scope {scope}")
+
+                if col.find_ancestor(type(scope.expression)) != scope.expression:
+                    continue
+
+                select_exprs = scope.expression.expressions if hasattr(scope.expression, "expressions") else []
+
+                select_aliases = {
+                    expr.alias
+                    for expr in select_exprs
+                    if hasattr(expr, "alias") and expr.alias
+                }
+
+                if any(col in expr.find_all(exp.Column) for expr in select_exprs):
+                    continue
+
+                if col.name in select_aliases:
+                    continue
+
+                col_name = getattr(col, "name", None)
+                table_alias = getattr(col, "table", None)  
+
+                print(f"Processing expression column: {col}")
+
+                print("Select expressions in expression columns:", select_exprs)
+
+                if not col_name:
+                    continue
+
+                # Retrieve the table of the column
+                if table_alias and table_alias in alias_map:
+                    table_name = alias_map[table_alias]
+                    print("Table alias found in alias map:", table_alias, "Table name:", table_name)
+                elif table_alias:
+                    print("Table alias not found in alias map")
+                    parent = scope.parent
+                    found = False
+                    
+                    while parent:
+                        if table_alias in parent.sources:
+                            source = parent.sources[table_alias]
+                            if isinstance(source, sqlglot.exp.Table):
+                                table_name = source.name
+                                found = True
+                                print("Found table alias in parent scope:", table_alias, "Table name:", table_name)
+                                break
+                        parent = parent.parent
+                    #print("Parent table_name", table_name)
+
+                    if not found:
+                        table_name = table_alias
+                elif len(alias_map) == 1:
+                    print("Setting default table for column without alias")
+                    table_name = default_table
+                elif len(alias_map) > 1:
+                    print("Setting table name for sql with multiple sources and no alias")
+                    table_name = from_source or "unknown"
+                else:
+                    continue
+
+                table_status = is_table.get(table_name, False)
+
+                #print(f"Processing column: {col} with table {table_name} in scope {scope} with table status {table_status}")
+
+                key = (col_name, table_name, table_status)
+                if key not in columns_set:
+                    columns_set.add(key)
+                    results.append({
+                        "column": col_name,
+                        "table": table_name,
+                        "is_table": table_status
+                    })
+                    print(results)
+
+
 
     except Exception as e:
         print(f"Exception: {e}")

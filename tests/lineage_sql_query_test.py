@@ -1323,3 +1323,214 @@ def test_scalar_subquery_in_where():
     assert {"column": "rid", "table": "table1"} in results
     assert {"column": "rowid", "table": "table2"} in results
     assert len(results) == 3
+
+def test_exists_subquery_with_selected_column():
+    sql = """
+    SELECT a
+    FROM table1 t1
+    WHERE EXISTS (
+        SELECT b FROM table2 t2 WHERE t2.rowid = t1.rid
+    )
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert len(results) == 4
+
+def test_subquery_all_clauses_combined():
+    sql = """
+    SELECT sub.a
+    FROM (
+        SELECT a, b FROM table1
+    ) sub
+    WHERE sub.b IN (
+        SELECT c FROM table2
+    )
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert results.count({"column": "a", "table": "table1"}) == 2
+    assert {"column": "b", "table": "table1"} in results
+    assert results.count({"column": "b", "table": "table1"}) == 2
+    assert {"column": "c", "table": "table2"} in results
+    assert {"column": "a", "table": "sub"} not in results
+    assert {"column": "b", "table": "sub"} not in results
+    assert len(results) == 5
+
+def test_having_column_not_in_select():
+    sql = """
+    SELECT a
+    FROM table1
+    GROUP BY a
+    HAVING SUM(b) > 10
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert len(results) == 2
+
+def test_self_join():
+    sql = """
+    SELECT e1.name, e2.name
+    FROM employees e1
+    JOIN employees e2 ON e1.manager_id = e2.id
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "name", "table": "employees"} in results
+    assert {"column": "manager_id", "table": "employees"} in results
+    assert {"column": "id", "table": "employees"} in results
+    assert len(results) == 3
+
+def test_nested_case_expression():
+    sql = """
+    SELECT
+        CASE
+            WHEN a > 10 THEN
+                CASE
+                    WHEN b > 5 THEN c
+                    ELSE d
+                END
+            ELSE e
+        END
+    FROM table1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert {"column": "d", "table": "table1"} in results
+    assert {"column": "e", "table": "table1"} in results
+    assert len(results) == 5
+
+def test_window_frame_clause():
+    sql = """
+    SELECT
+        SUM(amount) OVER (
+            PARTITION BY category
+            ORDER BY created_at
+            ROWS BETWEEN 1 PRECEDING AND CURRENT ROW
+        )
+    FROM sales
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "amount", "table": "sales"} in results
+    assert {"column": "category", "table": "sales"} in results
+    assert {"column": "created_at", "table": "sales"} in results
+    assert len(results) == 3
+
+def test_alias_reuse_in_order_by():
+    sql = """
+    SELECT a + b AS total
+    FROM table1
+    ORDER BY total + 1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results    
+    assert len(results) == 2
+
+def test_exists_with_local_and_outer_columns():
+    sql = """
+    SELECT a
+    FROM table1 t1
+    WHERE EXISTS (
+        SELECT b
+        FROM table2 t2
+        WHERE t2.rowid = t1.rid
+        AND t2.value > 100
+    )
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "rid", "table": "table1"} in results
+    assert {"column": "rowid", "table": "table2"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "value", "table": "table2"} in results
+    assert len(results) == 5
+
+def test_union_inside_subquery():
+    sql = """
+    SELECT *
+    FROM (
+        SELECT a FROM table1
+        UNION
+        SELECT b FROM table2
+    ) sub
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table2"} in results
+    assert {"column": "*", "table": "sub"} not in results
+    assert len(results) == 2
+
+def test_natural_join():
+    sql = """
+    SELECT *
+    FROM table1
+    NATURAL JOIN table2
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "*", "table": "table1"} in results
+    assert {"column": "*", "table": "table2"} in results
+    assert len(results) == 2
+
+def test_values_clause():
+    sql = """
+    SELECT *
+    FROM (
+        VALUES (1, 2), (3, 4)
+    ) AS t(a, b)
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert len(results) == 0
+
+def test_qualify_clause():
+    sql = """
+    SELECT a,
+           ROW_NUMBER() OVER (PARTITION BY b ORDER BY c) AS rn
+    FROM table1
+    QUALIFY rn = 1
+    """
+
+    results = extract_columns_with_tables(sql)
+    results = simplify_output(results)
+
+    assert {"column": "a", "table": "table1"} in results
+    assert {"column": "b", "table": "table1"} in results
+    assert {"column": "c", "table": "table1"} in results
+    assert len(results) == 3
