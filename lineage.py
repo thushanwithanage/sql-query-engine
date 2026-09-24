@@ -24,7 +24,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
         sub_scopes = {}
 
         for scope in root.traverse():
-            print("Scope", scope)
+            #print("Scope", scope)
             alias_map = {}
             is_table = {}
             
@@ -38,7 +38,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     table_name = source.name if source.name else None
                     schema_name = source.db if source.db else None
 
-                    print("Processing table source:", source, "Table name:", table_name, "Schema name:", schema_name)
+                    #print("Processing table source:", source, "Table name:", table_name, "Schema name:", schema_name)
 
                     # Merge into full name
                     full_name = ".".join(
@@ -84,8 +84,8 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
             for expr in select_exprs:
                 # Select * case
                 if isinstance(expr, sqlglot.exp.Star):
-                    print("Processing SELECT * (no alias)")
-                    print("Alias map for SELECT *:", alias_map)
+                    #print("Processing SELECT * (no alias)")
+                    #print("Alias map for SELECT *:", alias_map)
 
                     for table_name in alias_map.values():
                         is_tbl = is_table.get(table_name, False)
@@ -104,7 +104,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                             print("Not a table:", table_name)
                             expr = sub_scopes[table_name].expression
                             tables = [t.name for t in expr.find_all(sqlglot.exp.Table)]
-                            print(f"Tables found in sub-scope '{table_name}': {tables}")
+                            #print(f"Tables found in sub-scope '{table_name}': {tables}")
                             for table in tables:
                                 key = ("*", table, True)
                                 #if key not in columns_set:
@@ -117,21 +117,21 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
 
                 # Column wrapping case
                 elif isinstance(expr, sqlglot.exp.Column) and isinstance(expr.this, sqlglot.exp.Star):
-                    print("Processing SELECT alias.*")
+                    #print("Processing SELECT alias.*")
 
                     table_alias = expr.table
-                    print("Table alias", table_alias, "Alias map", alias_map)
-                    print("Subscopes", sub_scopes)
-                    print("Is table map", is_table)
+                    #print("Table alias", table_alias, "Alias map", alias_map)
+                    #print("Subscopes", sub_scopes)
+                    #print("Is table map", is_table)
 
                     if table_alias and table_alias in alias_map:
-                        print("Table alias found")
+                        #print("Table alias found")
                         table_name = alias_map[table_alias]
                         #if isinstance(table_name, sqlglot.exp.Table):
                         if is_table.get(table_name, False):
-                            print("Table name is a Table expression:", table_name)
+                            #print("Table name is a Table expression:", table_name)
                             is_tbl = True
-                            print("Identified table:", table_name, "for alias:", table_alias)
+                            #print("Identified table:", table_name, "for alias:", table_alias)
                             key = ("*", table_name, is_tbl)
                             if key not in columns_set:
                                 columns_set.add(key)
@@ -142,20 +142,20 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                                 })
                                 #print(results)
                         else:
-                            print("Alias does not correspond to a table:", table_alias)
+                            #print("Alias does not correspond to a table:", table_alias)
                             #print("Scope", scope.derived_tables[0].this.from_.this.this.this)
                             derived_query = scope.derived_tables[0].this
-                            print("Derived query : ", derived_query)
-                            for table in derived_query.find_all(Table):
+                            #print("Derived query : ", derived_query)
+                            #for table in derived_query.find_all(Table):
                                 #table_name = table.name # Only considered the first table for testing purposes
-                                print("Table found in derived query:", table_name)
+                                #print("Table found in derived query:", table_name)
                                 #is_tbl = True
 
 
 
                         #print("Table alias", table_alias, "Table name", table_name, "Is table", is_tbl)
                     elif table_alias:
-                        print("Table alias not found")
+                        #print("Table alias not found")
                         parent = scope.parent
                         found = False
 
@@ -199,7 +199,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 col_name = getattr(col, "name", None)
                 table_alias = getattr(col, "table", None)  
 
-                print(f"Processing column: {col} with table alias: {table_alias} with alias map {alias_map} (Total tables {len(scope.tables)})")
+                #print(f"Processing column: {col} with table alias: {table_alias} with alias map {alias_map} (Total tables {len(scope.tables)})")
 
                 if not col_name:
                     continue
@@ -207,9 +207,9 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 # Retrieve the table of the column
                 if table_alias and table_alias in alias_map:
                     table_name = alias_map[table_alias]
-                    print("Table alias found in alias map:", table_alias, "Table name:", table_name)
+                    #print("Table alias found in alias map:", table_alias, "Table name:", table_name)
                 elif table_alias:
-                    print("Table alias not found in alias map")
+                    #print("Table alias not found in alias map")
                     parent = scope.parent
                     found = False
                     
@@ -219,7 +219,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                             if isinstance(source, sqlglot.exp.Table):
                                 table_name = source.name
                                 found = True
-                                print("Found table alias in parent scope:", table_alias, "Table name:", table_name)
+                                #print("Found table alias in parent scope:", table_alias, "Table name:", table_name)
                                 break
                         parent = parent.parent
                     #print("Parent table_name", table_name)
@@ -227,10 +227,10 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     if not found:
                         table_name = table_alias
                 elif len(alias_map) == 1:
-                    print("Setting default table for column without alias")
+                    #print("Setting default table for column without alias")
                     table_name = default_table
                 elif len(alias_map) > 1:
-                    print("Setting table name for sql with multiple sources and no alias")
+                    #print("Setting table name for sql with multiple sources and no alias")
                     table_name = from_source or "unknown"
                 else:
                     continue
@@ -247,7 +247,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                         "table": table_name,
                         "is_table": table_status
                     })
-                    print(results)
+                    #print(results)
             
             for col in scope.expression.find_all(exp.Column): 
                 #print(f"Processing column: {col} in scope {scope}")
@@ -272,9 +272,9 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 col_name = getattr(col, "name", None)
                 table_alias = getattr(col, "table", None)  
 
-                print(f"Processing expression column: {col}")
+                #print(f"Processing expression column: {col}")
 
-                print("Select expressions in expression columns:", select_exprs)
+                #print("Select expressions in expression columns:", select_exprs)
 
                 if not col_name:
                     continue
@@ -282,9 +282,9 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 # Retrieve the table of the column
                 if table_alias and table_alias in alias_map:
                     table_name = alias_map[table_alias]
-                    print("Table alias found in alias map:", table_alias, "Table name:", table_name)
+                    #print("Table alias found in alias map:", table_alias, "Table name:", table_name)
                 elif table_alias:
-                    print("Table alias not found in alias map")
+                    #print("Table alias not found in alias map")
                     parent = scope.parent
                     found = False
                     
@@ -294,7 +294,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                             if isinstance(source, sqlglot.exp.Table):
                                 table_name = source.name
                                 found = True
-                                print("Found table alias in parent scope:", table_alias, "Table name:", table_name)
+                                #print("Found table alias in parent scope:", table_alias, "Table name:", table_name)
                                 break
                         parent = parent.parent
                     #print("Parent table_name", table_name)
@@ -302,10 +302,10 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                     if not found:
                         table_name = table_alias
                 elif len(alias_map) == 1:
-                    print("Setting default table for column without alias")
+                    #print("Setting default table for column without alias")
                     table_name = default_table
                 elif len(alias_map) > 1:
-                    print("Setting table name for sql with multiple sources and no alias")
+                    #print("Setting table name for sql with multiple sources and no alias")
                     table_name = from_source or "unknown"
                 else:
                     continue
@@ -327,7 +327,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
 
 
     except Exception as e:
-        print(f"Exception: {e}")
+        #print(f"Exception: {e}")
         return results
     
     non_tables = set()
@@ -338,13 +338,13 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
     table_results = [col for col in results if col["is_table"] == True]
     non_table_results = [col for col in results if col["is_table"] == False]
 
-    print(f"Table results: {table_results}")
-    print(f"Non-table results: {non_table_results}")
+    #print(f"Table results: {table_results}")
+    #print(f"Non-table results: {non_table_results}")
 
     non_table_values = []
     if len(non_tables) > 0:
         for value in non_tables:
-            print(f"Processing non-table value: {value}")
+            #print(f"Processing non-table value: {value}")
             if value not in sub_scopes:
                 #print("Value not found in sub scopes:", value)
                 continue
@@ -359,12 +359,12 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 #print("Updated SQL after replacing:", sql)
             
             non_table_values = extract_columns_with_tables(sql)
-            print(f"Extracted columns for non-table value '{value}': {non_table_values}")
+            #print(f"Extracted columns for non-table value '{value}': {non_table_values}")
 
             for item in non_table_values:
                 item["non_table"] = value
 
-            print("Non-table values:", non_table_values)
+            #print("Non-table values:", non_table_values)
 
             # Create lookup
             lookup = {
@@ -372,7 +372,7 @@ def extract_columns_with_tables(sql: Union[str, sqlglot.exp.Expression]):
                 for item in non_table_values
             }
 
-            print("Lookup for non-table values:", lookup)
+            #print("Lookup for non-table values:", lookup)
 
             # Update table info
             for item in non_table_results:
@@ -411,5 +411,5 @@ def replace_cte_with_subquery(sql: str, sub_scopes: dict) -> str:
         
         return statement.sql()
     except Exception as e:
-        print(f"Error replacing CTE: {e}")
+        #print(f"Error replacing CTE: {e}")
         return sql

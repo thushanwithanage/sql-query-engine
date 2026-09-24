@@ -42,7 +42,7 @@ def test_single_table_with_select_all_alias_handling():
     assert len(results) == 1
 
 def test_two_tables_with_select_all():
-    sql = "SELECT * FROM table1 t1 JOIN table2 t2 ON t1.id = t2.id"
+    sql = "SELECT * FROM table1 t1 JOIN table2 t2 ON t1.id = t2.rid"
 
     results = extract_columns_with_tables(sql)
     results = simplify_output(results)
@@ -50,18 +50,18 @@ def test_two_tables_with_select_all():
     assert {"column": "*", "table": "table1"} in results
     assert {"column": "*", "table": "table2"} in results
     assert {"column": "id", "table": "table1"} in results
-    assert {"column": "id", "table": "table2"} in results
+    assert {"column": "rid", "table": "table2"} in results
     assert len(results) == 4
 
 def test_two_tables_with_select_all_on_single_table():
-    sql = "SELECT t1.* FROM table1 t1 JOIN table2 t2 ON t1.id = t2.id"
+    sql = "SELECT t1.* FROM table1 t1 JOIN table2 t2 ON t1.id = t2.rid"
 
     results = extract_columns_with_tables(sql)
     results = simplify_output(results)
 
     assert {"column": "*", "table": "table1"} in results
     assert {"column": "id", "table": "table1"} in results
-    assert {"column": "id", "table": "table2"} in results
+    assert {"column": "rid", "table": "table2"} in results
     assert len(results) == 3
 
 def test_subquery_handling():
